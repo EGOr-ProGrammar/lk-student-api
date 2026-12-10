@@ -301,8 +301,12 @@ def test_lesson_validation_and_page(client):
     assert "text/html" in page.headers["content-type"]
     assert "login-form" in page.text
     assert "Веб-панель администратора" in page.text
-    assert "Опубликовать" in page.text
+    assert "/admin/static/boot.js" in page.text
+    script = client.get("/admin/static/lessons.js")
+    assert script.status_code == 200
+    assert "Опубликовать" in script.text
     assert "Admin-demo-2026!" not in page.text
+    assert "Admin-demo-2026!" not in script.text
     bad_range = client.get(BASE + "/admin/lessons", params={"from": "2026-12-12", "to": "2026-12-07"}, headers=admin)
     assert bad_range.status_code == 422
     naive = client.post(
