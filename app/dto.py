@@ -85,3 +85,51 @@ class Lesson(DTO):
     place: str
     can_check_in: bool
     my_attendance: Attendance | None
+
+
+class LessonInput(DTO):
+    course_id: UUID
+    starts_at: datetime
+    ends_at: datetime
+    place: str = Field(min_length=1, max_length=500)
+
+
+class AdminLesson(DTO):
+    id: UUID
+    published: LessonInput | None
+    draft: LessonInput | None
+
+
+class NameInput(DTO):
+    name: str = Field(min_length=1, max_length=200)
+
+
+class TermInput(DTO):
+    name: str = Field(min_length=1, max_length=200)
+    start: date
+    end: date
+
+
+class CourseInput(DTO):
+    subject_id: UUID
+    group_id: UUID
+    teacher_id: UUID
+    term_id: UUID
+
+
+class UserInput(DTO):
+    login: str = Field(min_length=1, max_length=256)
+    full_name: str = Field(min_length=1, max_length=300)
+    role: Role
+    group_id: UUID | None = None
+    year: int | None = Field(default=None, ge=1, le=32767)
+    blocked: bool
+
+
+class UserCreate(UserInput):
+    initial_password: str = Field(min_length=1, max_length=1024, repr=False)
+
+
+class User(DTO):
+    id: UUID
+    data: UserInput

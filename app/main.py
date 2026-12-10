@@ -1,18 +1,18 @@
-from datetime import date, datetime, time, timedelta
+from datetime import date
 from uuid import UUID
-from zoneinfo import ZoneInfo
 
 import sqlalchemy as sa
 from fastapi import APIRouter, Depends, FastAPI, Query, Response
 from sqlalchemy.orm import Session
 
 from app import auth, dto
-from app.config import settings
-from app.db import courses, get_db, groups, lesson_revisions, lessons, sessions, subjects, terms, users
+from app.admin import admin_page, router as admin_router
+from app.db import courses, get_db, groups, lesson_revisions, lessons, sessions, subjects, terms
 from app.errors import APIError, install_handlers
+from app.read import course_dto, course_query, lesson_bounds
 
 ERRORS = {code: {"model": dto.Error} for code in (401, 403, 404, 409, 422, 500)}
-app = FastAPI(title="ЛК СПбГУТ — пилот, шаг 1", version="1.0.0", responses=ERRORS)
+app = FastAPI(title="ЛК СПбГУТ — пилот", version="1.0.0", responses=ERRORS)
 install_handlers(app)
 api = APIRouter(prefix="/api/v1")
 personal = auth.require_roles("student", "staff")
@@ -67,25 +67,6 @@ def list_terms(principal: auth.Principal = Depends(auth.current_principal), db: 
     ]
 
 
-def course_query():
-    return sa.select(
-        courses,
-        subjects.c.name.label("subject_name"),
-        groups.c.name.label("group_name"),
-        users.c.full_name.label("teacher_name"),
-    ).select_from(courses.join(subjects).join(groups).join(users, courses.c.teacher_id == users.c.id))
-
-
-def course_dto(row):
-    return dto.Course(
-        id=row["id"],
-        subject=dto.Ref(id=row["subject_id"], name=row["subject_name"]),
-        group=dto.Ref(id=row["group_id"], name=row["group_name"]),
-        teacher=dto.Ref(id=row["teacher_id"], name=row["teacher_name"]),
-        term_id=row["term_id"],
-    )
-
-
 @api.get("/me/courses", response_model=list[dto.Course])
 def my_courses(
     term_id: UUID = Query(alias="termId"),
@@ -109,16 +90,7 @@ def my_lessons(
     principal: auth.Principal = Depends(personal),
     db: Session = Depends(get_db),
 ):
-    if from_date > to_date or to_date == date.max:
-        raise APIError(
-            422,
-            "VALIDATION_ERROR",
-            "Некорректный диапазон дат",
-            {"to": "Дата должна быть не раньше from и меньше 9999-12-31"},
-        )
-    zone = ZoneInfo(settings().university_timezone)
-    start = datetime.combine(from_date, time.min, zone)
-    end = datetime.combine(to_date + timedelta(days=1), time.min, zone)
+    start, end = lesson_bounds(from_date, to_date)
     query = (
         course_query()
         .add_columns(
@@ -156,4 +128,6 @@ def my_lessons(
     ]
 
 
+api.include_router(admin_router)
 app.include_router(api)
+app.get("/admin", include_in_schema=False)(admin_page)
