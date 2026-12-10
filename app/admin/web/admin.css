@@ -1,0 +1,74 @@
+:root {
+  color-scheme: light;
+  --bg: #f3efe6;
+  --paper: #fffdf8;
+  --ink: #1d1a16;
+  --muted: #5f584e;
+  --line: #e3d9c8;
+  --accent: #1f4b3a;
+  --accent-ink: #f6f3ec;
+  --danger: #8d2e2e;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font: 16px/1.45 "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+}
+header, main { width: min(1080px, calc(100% - 32px)); margin: 0 auto; }
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 16px;
+  padding: 28px 0 12px;
+}
+h1 { margin: 0; font-size: 28px; font-weight: 650; letter-spacing: -0.03em; }
+.eyebrow { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
+button, input, select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  border: 1px solid var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+  border-radius: 8px;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+button.secondary { background: transparent; color: var(--accent); }
+button.danger { background: transparent; color: var(--danger); border-color: var(--danger); }
+button:disabled { opacity: 0.55; cursor: default; }
+.notice {
+  min-height: 1.4em;
+  margin: 8px 0 16px;
+  color: var(--muted);
+}
+.notice.error { color: var(--danger); }
+.card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px;
+}
+#login-view { width: min(420px, 100%); margin: 24px auto; }
+form { display: grid; gap: 12px; }
+label { display: grid; gap: 4px; font-size: 14px; }
+input, select {
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+nav { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+nav button[aria-current="true"] { background: var(--ink); border-color: var(--ink); }
+table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 13px; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.split { display: grid; grid-template-columns: minmax(0, 280px) minmax(0, 1fr); gap: 16px; }
+.check { display: flex; align-items: center; gap: 8px; }
+.muted { color: var(--muted); }
+@media (max-width: 800px) { .split { grid-template-columns: 1fr; } }

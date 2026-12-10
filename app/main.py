@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, FastAPI, Query, Response
 from sqlalchemy.orm import Session
 
 from app import auth, dto
-from app.admin import admin_page, router as admin_router
+from app.admin import admin_page, router as admin_router, static_files
 from app.db import courses, get_db, groups, lesson_revisions, lessons, sessions, subjects, terms
 from app.errors import APIError, install_handlers
 from app.read import course_dto, course_query, lesson_bounds
@@ -131,3 +131,4 @@ def my_lessons(
 api.include_router(admin_router)
 app.include_router(api)
 app.get("/admin", include_in_schema=False)(admin_page)
+app.mount("/admin/static", static_files(), name="admin-static")
