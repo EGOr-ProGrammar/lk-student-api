@@ -168,6 +168,12 @@ def test_grades_follow_the_account_and_freeze_the_assignment(client, db):
     assert denied.status_code == 403
     foreign = client.post(f"{BASE}/courses/{COURSE}/grades", json=body, headers=auth(who["control_staff"]))
     assert foreign.status_code == 403
+    outsider = client.post(
+        f"{BASE}/courses/{COURSE}/grades",
+        json=body | {"studentId": str(CONTROL_STUDENT)},
+        headers=auth(who["staff"]),
+    )
+    assert outsider.status_code == 422 and "studentId" in outsider.json()["fieldErrors"]
     blank = client.post(
         f"{BASE}/courses/{COURSE}/grades",
         json=body | {"value": "   "},
@@ -273,3 +279,85 @@ def test_grades_follow_the_account_and_freeze_the_assignment(client, db):
         json={"studentId": str(STUDENT), "title": "Ещё", "value": "3", "date": "2026-12-10"},
         headers=auth(who["control_staff"]),
     ).status_code == 201
+
+
+def account(group_id):
+    return {
+        "login": "student.demo",
+        "fullName": "Студент Демонстрационный",
+        "role": "student",
+        "groupId": str(group_id),
+        "year": 1,
+        "blocked": False,
+    }
+
+
+def test_saved_mark_and_grade_survive_a_group_transfer(client, monkeypatch):
+    at(monkeypatch, INSIDE)
+    who = tokens(client)
+    marked = client.put(f"{BASE}/lessons/{LESSON}/attendance/me", headers=auth(who["student"]))
+    assert marked.status_code == 200, marked.text
+    peer = client.post(
+        f"{BASE}/admin/users",
+        json={
+            "login": "student.peer",
+            "fullName": "Студент Согруппник",
+            "role": "student",
+            "groupId": str(GROUP),
+            "year": 1,
+            "blocked": False,
+            "initialPassword": "Peer-student-2026!",
+        },
+        headers=auth(who["admin"]),
+    )
+    assert peer.status_code == 201, peer.text
+    own = client.post(
+        f"{BASE}/courses/{COURSE}/grades",
+        json={"studentId": str(STUDENT), "title": "Контрольная", "value": "5", "date": "2026-12-07"},
+        headers=auth(who["staff"]),
+    )
+    assert own.status_code == 201, own.text
+    classmate = client.post(
+        f"{BASE}/courses/{COURSE}/grades",
+        json={"studentId": peer.json()["id"], "title": "Контрольная", "value": "4", "date": "2026-12-07"},
+        headers=auth(who["staff"]),
+    )
+    assert classmate.status_code == 201, classmate.text
+    transferred = client.put(
+        f"{BASE}/admin/users/{STUDENT}", json=account(CONTROL_GROUP), headers=auth(who["admin"])
+    )
+    assert transferred.status_code == 200, transferred.text
+    assert client.put(f"{BASE}/lessons/{LESSON}/attendance/me", headers=auth(who["student"])).status_code == 403
+    assert client.get(f"{BASE}/courses/{COURSE}/students", headers=auth(who["student"])).status_code == 403
+    visible = client.get(f"{BASE}/courses/{COURSE}/grades", headers=auth(who["student"]))
+    assert [row["id"] for row in visible.json()] == [own.json()["id"]]
+    diary = client.get(f"{BASE}/me/diary", params={"termId": str(TERM)}, headers=auth(who["student"]))
+    assert diary.status_code == 200, diary.text
+    assert str(COURSE) in {row["id"] for row in diary.json()["courses"]}
+    assert [row["id"] for row in diary.json()["current"]] == [own.json()["id"]]
+    board = client.get(f"{BASE}/lessons/{LESSON}/attendance", headers=auth(who["staff"]))
+    assert board.status_code == 200, board.text
+    by_id = {row["person"]["id"]: row["status"] for row in board.json()}
+    assert by_id[str(STUDENT)] == "present"
+    assert by_id[peer.json()["id"]] == "unmarked"
+    fixed = client.put(
+        f"{BASE}/lessons/{LESSON}/attendance/{STUDENT}",
+        json={"status": "absent"},
+        headers=auth(who["staff"]),
+    )
+    assert fixed.status_code == 200 and fixed.json()["status"] == "absent"
+    peer_profile = {
+        "login": "student.peer",
+        "fullName": "Студент Согруппник",
+        "role": "student",
+        "groupId": str(CONTROL_GROUP),
+        "year": 1,
+        "blocked": False,
+    }
+    assert client.put(
+        f"{BASE}/admin/users/{peer.json()['id']}", json=peer_profile, headers=auth(who["admin"])
+    ).status_code == 200
+    after = client.get(f"{BASE}/lessons/{LESSON}/attendance", headers=auth(who["staff"]))
+    ids = {row["person"]["id"] for row in after.json()}
+    assert str(STUDENT) in ids
+    assert peer.json()["id"] not in ids
