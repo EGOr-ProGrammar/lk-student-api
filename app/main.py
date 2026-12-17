@@ -5,10 +5,12 @@ import sqlalchemy as sa
 from fastapi import APIRouter, Depends, FastAPI, Query, Response
 from sqlalchemy.orm import Session
 
-from app import auth, dto
+from app import auth, clock, dto
 from app.admin import admin_page, router as admin_router, static_files
-from app.db import courses, get_db, groups, lesson_revisions, lessons, sessions, subjects, terms
+from app.db import attendance, courses, get_db, groups, lesson_revisions, lessons, sessions, subjects, terms
 from app.errors import APIError, install_handlers
+from app.journal import router as journal_router
+from app.journal.common import open_for_check_in
 from app.read import course_dto, course_query, lesson_bounds
 
 ERRORS = {code: {"model": dto.Error} for code in (401, 403, 404, 409, 422, 500)}
@@ -91,6 +93,7 @@ def my_lessons(
     db: Session = Depends(get_db),
 ):
     start, end = lesson_bounds(from_date, to_date)
+    student_id = principal.user["id"] if principal.user["role"] == "student" else None
     query = (
         course_query()
         .add_columns(
@@ -114,20 +117,41 @@ def my_lessons(
         )
         .order_by(lesson_revisions.c.starts_at, lessons.c.id)
     )
-    return [
-        dto.Lesson(
-            id=r["lesson_id"],
-            course=course_dto(r),
-            starts_at=r["starts_at"],
-            ends_at=r["ends_at"],
-            place=r["place"],
-            can_check_in=False,
-            my_attendance=None,
+    if student_id is not None:
+        query = query.outerjoin(
+            attendance,
+            sa.and_(attendance.c.lesson_id == lessons.c.id, attendance.c.student_id == student_id),
+        ).add_columns(
+            attendance.c.status.label("my_status"),
+            attendance.c.updated_at.label("my_updated_at"),
         )
-        for r in db.execute(query).mappings()
-    ]
+    moment = clock.now()
+    rows = []
+    for record in db.execute(query).mappings():
+        mine = None
+        if student_id is not None and record["my_status"]:
+            mine = dto.Attendance(
+                person=dto.Ref(id=student_id, name=principal.user["full_name"]),
+                status=record["my_status"],
+                updated_at=record["my_updated_at"],
+            )
+        rows.append(
+            dto.Lesson(
+                id=record["lesson_id"],
+                course=course_dto(record),
+                starts_at=record["starts_at"],
+                ends_at=record["ends_at"],
+                place=record["place"],
+                can_check_in=student_id is not None
+                and mine is None
+                and open_for_check_in(record["starts_at"], record["ends_at"], moment),
+                my_attendance=mine,
+            )
+        )
+    return rows
 
 
+api.include_router(journal_router)
 api.include_router(admin_router)
 app.include_router(api)
 app.get("/admin", include_in_schema=False)(admin_page)
