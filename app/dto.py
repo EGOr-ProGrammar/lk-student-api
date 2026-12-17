@@ -85,7 +85,11 @@ class AttendanceInput(DTO):
 class GradeInput(DTO):
     student_id: UUID
     title: str = Field(min_length=1, max_length=200)
-    value: str = Field(min_length=1, max_length=100)
+    value: str = Field(
+        min_length=1,
+        max_length=100,
+        description="Строка. При настроенном GRADE_VALUES значение проверяется по этой шкале; согласованной шкалы по умолчанию пока нет.",
+    )
     date: date
 
 

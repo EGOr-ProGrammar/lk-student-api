@@ -67,3 +67,47 @@ def client(db):
     with TestClient(app) as client:
         yield client
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def isolated_pg(pg_engine, request):
+    """Independent committed database for HTTP concurrency and migration scenarios."""
+    name = "lk_test_" + uuid4().hex
+    admin = sa.create_engine(pg_engine.url, isolation_level="AUTOCOMMIT", hide_parameters=True)
+    test_engine = sa.create_engine(pg_engine.url.set(database=name), hide_parameters=True)
+    with admin.connect() as conn:
+        conn.execute(sa.text(f'CREATE DATABASE "{name}"'))
+    try:
+        with test_engine.begin() as conn:
+            config = Config("alembic.ini")
+            config.attributes["connection"] = conn
+            command.upgrade(config, getattr(request, "param", "head"))
+        yield test_engine
+    finally:
+        test_engine.dispose()
+        with admin.connect() as conn:
+            conn.execute(sa.text(f'DROP DATABASE "{name}" WITH (FORCE)'))
+        admin.dispose()
+
+
+@pytest.fixture
+def live(isolated_pg):
+    from app.db import get_db
+    from app.main import app
+    from app.seed import seed
+
+    with Session(isolated_pg) as db:
+        seed(db)
+        db.commit()
+
+    def independent_session():
+        with Session(isolated_pg) as db:
+            db.execute(sa.text("SET LOCAL statement_timeout = '10s'"))
+            yield db
+
+    app.dependency_overrides[get_db] = independent_session
+    try:
+        with TestClient(app) as client:
+            yield client, isolated_pg
+    finally:
+        app.dependency_overrides.clear()

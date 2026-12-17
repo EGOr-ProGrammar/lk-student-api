@@ -14,7 +14,10 @@ def cleaned(value, field):
     text = value.strip()
     if not text:
         raise APIError(
-            422, "VALIDATION_ERROR", "Проверьте параметры запроса", {field: "Некорректное или отсутствующее значение"}
+            422,
+            "VALIDATION_ERROR",
+            "Проверьте параметры запроса",
+            {field: "Некорректное или отсутствующее значение"},
         )
     return text
 
@@ -30,20 +33,34 @@ def lock_users(db, *user_ids):
 
 
 def lock_published(db, lesson_id):
-    lesson = db.execute(sa.select(lessons).where(lessons.c.id == lesson_id).with_for_update()).mappings().first()
+    lesson = (
+        db.execute(sa.select(lessons).where(lessons.c.id == lesson_id).with_for_update()).mappings().first()
+    )
     if not lesson or lesson["published_revision_id"] is None:
         abandon(db, 404, "NOT_FOUND", "Занятие не найдено")
-    return db.execute(
-        sa.select(
-            lesson_revisions.c.course_id,
-            lesson_revisions.c.starts_at,
-            lesson_revisions.c.ends_at,
-            courses.c.group_id,
-            courses.c.teacher_id,
+    course_id = db.scalar(
+        sa.select(lesson_revisions.c.course_id).where(
+            lesson_revisions.c.id == lesson["published_revision_id"]
         )
-        .select_from(lesson_revisions.join(courses, courses.c.id == lesson_revisions.c.course_id))
-        .where(lesson_revisions.c.id == lesson["published_revision_id"])
-    ).mappings().one()
+    )
+    # Reassignment locks the course FOR UPDATE. Hold a shared lock until the mark
+    # commits so the teacher/group cannot change between authorization and writing.
+    db.execute(sa.select(courses.c.id).where(courses.c.id == course_id).with_for_update(read=True)).one()
+    return (
+        db.execute(
+            sa.select(
+                lesson_revisions.c.course_id,
+                lesson_revisions.c.starts_at,
+                lesson_revisions.c.ends_at,
+                courses.c.group_id,
+                courses.c.teacher_id,
+            )
+            .select_from(lesson_revisions.join(courses, courses.c.id == lesson_revisions.c.course_id))
+            .where(lesson_revisions.c.id == lesson["published_revision_id"])
+        )
+        .mappings()
+        .one()
+    )
 
 
 def attendance_out(user_id, name, status, updated_at):
