@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app import dto
 from app.admin.common import abandon, persist
-from app.db import courses, get_db, groups, lesson_revisions, lessons, subjects, terms, users
+from app.db import courses, get_db, grades, groups, lesson_revisions, lessons, subjects, terms, users
 from app.errors import APIError
 from app.read import course_dto, course_query
 
@@ -99,8 +99,7 @@ class CourseService:
             abandon(db, 409, "CONFLICT", "Такое назначение уже есть")
 
     def published_for(self, db, course_id):
-        # Grades will join this check when that table exists.
-        return db.scalar(
+        published_lessons = db.scalar(
             sa.select(sa.func.count())
             .select_from(lessons)
             .join(
@@ -112,6 +111,10 @@ class CourseService:
             )
             .where(lesson_revisions.c.course_id == course_id)
         )
+        recorded_grades = db.scalar(
+            sa.select(sa.func.count()).select_from(grades).where(grades.c.course_id == course_id)
+        )
+        return (published_lessons or 0) + (recorded_grades or 0)
 
     def course_by_id(self, db, course_id):
         row = db.execute(course_query().where(courses.c.id == course_id)).mappings().first()

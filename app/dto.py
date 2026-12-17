@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from enum import StrEnum
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -75,6 +76,29 @@ class Attendance(DTO):
     person: Ref
     status: AttendanceStatus
     updated_at: datetime | None
+
+
+class AttendanceInput(DTO):
+    status: Literal["present", "absent"]
+
+
+class GradeInput(DTO):
+    student_id: UUID
+    title: str = Field(min_length=1, max_length=200)
+    value: str = Field(min_length=1, max_length=100)
+    date: date
+
+
+class Grade(DTO):
+    id: UUID
+    course_id: UUID
+    data: GradeInput
+
+
+class Diary(DTO):
+    term: Term
+    courses: list[Course]
+    current: list[Grade]
 
 
 class Lesson(DTO):

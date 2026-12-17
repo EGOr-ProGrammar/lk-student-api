@@ -99,6 +99,29 @@ lesson_revisions = sa.Table(
     sa.UniqueConstraint("lesson_id", "id", name="lesson_revisions_owner"),
 )
 sa.Index("ix_lesson_revisions_starts_at", lesson_revisions.c.starts_at)
+attendance = sa.Table(
+    "attendance",
+    metadata,
+    sa.Column("lesson_id", UUID(as_uuid=True), sa.ForeignKey("lessons.id", ondelete="RESTRICT"), primary_key=True),
+    sa.Column("student_id", UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="RESTRICT"), primary_key=True),
+    sa.Column("status", sa.Text, nullable=False),
+    sa.Column("updated_by", UUID(as_uuid=True), sa.ForeignKey("users.id", ondelete="RESTRICT"), nullable=False),
+    sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+    sa.CheckConstraint("status IN ('present','absent')", name="attendance_status"),
+)
+grades = sa.Table(
+    "grades",
+    metadata,
+    ident(),
+    fk("course_id", "courses.id"),
+    fk("student_id", "users.id"),
+    sa.Column("title", sa.Text, nullable=False),
+    sa.Column("value", sa.Text, nullable=False),
+    sa.Column("grade_date", sa.Date, nullable=False),
+    fk("updated_by", "users.id"),
+    sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
+)
+sa.Index("ix_grades_student_course", grades.c.student_id, grades.c.course_id)
 
 
 @lru_cache
