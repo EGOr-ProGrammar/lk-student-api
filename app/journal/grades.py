@@ -31,8 +31,28 @@ def grade_rows(db, course_id, student_id=None):
     return [grade_out(row) for row in db.execute(query).mappings()]
 
 
+def load_course(db, course_id):
+    course = db.execute(sa.select(courses).where(courses.c.id == course_id)).mappings().first()
+    if not course:
+        raise APIError(404, "NOT_FOUND", "Назначение не найдено")
+    return course
+
+
+def sees_course(db, user, course_id):
+    if user["role"] in ("student", "staff") and db.scalar(
+        sa.select(courses.c.id).where(courses.c.id == course_id, course_scope(user))
+    ):
+        return True
+    # A grade already given stays readable by that student after a group transfer.
+    return user["role"] == "student" and db.scalar(
+        sa.select(grades.c.id).where(grades.c.course_id == course_id, grades.c.student_id == user["id"])
+    )
+
+
 def list_for_course(db, user, course_id):
-    require_course(db, user, course_id)
+    load_course(db, course_id)
+    if not sees_course(db, user, course_id):
+        raise APIError(403, "FORBIDDEN", "Нет доступа к назначению")
     student_id = user["id"] if user["role"] == "student" else None
     return grade_rows(db, course_id, student_id)
 
@@ -129,10 +149,12 @@ def diary(db, user, term_id):
         raise APIError(404, "NOT_FOUND", "Семестр не найден")
     if user["role"] not in ("student", "staff"):
         raise APIError(403, "FORBIDDEN", "Учебные данные доступны студентам и преподавателям")
+    scope = course_scope(user)
+    if user["role"] == "student":
+        own = sa.select(grades.c.course_id).where(grades.c.student_id == user["id"])
+        scope = sa.or_(scope, courses.c.id.in_(own))
     course_rows = db.execute(
-        course_query()
-        .where(courses.c.term_id == term_id, course_scope(user))
-        .order_by(subjects.c.name, courses.c.id)
+        course_query().where(courses.c.term_id == term_id, scope).order_by(subjects.c.name, courses.c.id)
     ).mappings()
     course_list = [course_dto(row) for row in course_rows]
     course_ids = [course.id for course in course_list]

@@ -70,8 +70,17 @@ def journal(db, teacher_id, lesson_id):
         row["student_id"]: row
         for row in db.execute(sa.select(attendance).where(attendance.c.lesson_id == lesson_id)).mappings()
     }
+    people = list(students)
+    known = {row["id"] for row in people}
+    # A student who already has a mark must stay in the journal after a group change.
+    left = [user_id for user_id in marks if user_id not in known]
+    if left:
+        people.extend(
+            db.execute(sa.select(users.c.id, users.c.full_name).where(users.c.id.in_(left))).mappings()
+        )
+    people.sort(key=lambda row: (row["full_name"], row["id"].int))
     rows = []
-    for student in students:
+    for student in people:
         mark = marks.get(student["id"])
         if mark:
             rows.append(attendance_out(student["id"], student["full_name"], mark["status"], mark["updated_at"]))
@@ -92,9 +101,12 @@ def correct(db, teacher_id, lesson_id, student_id, status):
     lesson = lock_published(db, lesson_id)
     if lesson["teacher_id"] != teacher_id:
         abandon(db, 403, "FORBIDDEN", "Нет доступа к занятию")
-    if not student or student["role"] != "student" or student["group_id"] != lesson["group_id"]:
+    if not student:
         abandon(db, 404, "NOT_FOUND", "Студент не найден")
     current = saved_mark(db, lesson_id, student_id)
+    in_group = student["role"] == "student" and student["group_id"] == lesson["group_id"]
+    if not current and not in_group:
+        abandon(db, 404, "NOT_FOUND", "Студент не найден")
     values = {"status": status, "updated_by": teacher_id, "updated_at": moment}
     if current:
         db.execute(

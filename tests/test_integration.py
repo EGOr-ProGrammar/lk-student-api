@@ -1,5 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import jwt
@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app import auth
+from app import auth, clock
 from app.config import Settings, settings
 from app.db import courses, groups, lesson_revisions, lessons, metadata, sessions, terms, users
 from app.seed import ACCOUNTS, COURSE, GROUP, LESSON, REVISION, STAFF, STUDENT, TERM, seed
@@ -182,7 +182,9 @@ def add_lesson(db, course_id=COURSE, published=True, starts="2026-12-07T10:00:00
     return lid
 
 
-def test_published_scope_timezone_boundaries(client, db):
+def test_published_scope_timezone_boundaries(client, db, monkeypatch):
+    # The seed lesson is on 7 Dec 2026. Keep the check-in window closed no matter when the suite runs.
+    monkeypatch.setattr(clock, "now", lambda: datetime(2026, 12, 1, 9, tzinfo=UTC))
     group, teacher, course = uuid4(), uuid4(), uuid4()
     db.execute(sa.insert(groups).values(id=group, name="Чужая группа"))
     db.execute(
